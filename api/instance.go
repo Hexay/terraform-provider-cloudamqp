@@ -10,7 +10,8 @@ import (
 	"github.com/hashicorp/terraform-plugin-log/tflog"
 )
 
-func (api *API) waitUntilReady(ctx context.Context, instanceID string) (map[string]any, error) {
+// WaitUntilReady polls a newly created instance until it's ready
+func (api *API) WaitUntilReady(ctx context.Context, instanceID string) error {
 	path := fmt.Sprintf("/api/instances/%s", instanceID)
 	ctxTimeout, cancel := context.WithTimeout(ctx, 1800*time.Second) // 30 minutes
 	defer cancel()
@@ -20,7 +21,7 @@ func (api *API) waitUntilReady(ctx context.Context, instanceID string) (map[stri
 
 	for {
 		if ctxTimeout.Err() != nil {
-			return nil, fmt.Errorf("timeout reached while waiting for instance to be ready")
+			return fmt.Errorf("timeout reached while waiting for instance to be ready")
 		}
 
 		var (
@@ -30,7 +31,7 @@ func (api *API) waitUntilReady(ctx context.Context, instanceID string) (map[stri
 
 		tflog.Debug(ctx, fmt.Sprintf("Checking instance ready status, attempt=%d", attempt))
 		err := api.callWithRetry(ctxTimeout, api.sling.New().Get(path), retryRequest{
-			functionName: "waitUntilReady",
+			functionName: "WaitUntilReady",
 			resourceName: "Instance",
 			attempt:      attempt,
 			sleep:        10 * time.Second,
@@ -38,13 +39,12 @@ func (api *API) waitUntilReady(ctx context.Context, instanceID string) (map[stri
 			failed:       &failed,
 		})
 		if err != nil {
-			return nil, err
+			return err
 		}
 
 		// Check if instance is ready
 		if ready, ok := data["ready"].(bool); ok && ready {
-			data["id"] = instanceID
-			return data, nil
+			return nil
 		}
 
 		// Not ready yet, sleep and retry
@@ -52,7 +52,7 @@ func (api *API) waitUntilReady(ctx context.Context, instanceID string) (map[stri
 		attempt++
 		select {
 		case <-ctxTimeout.Done():
-			return nil, fmt.Errorf("timeout reached while waiting for instance to be ready")
+			return fmt.Errorf("timeout reached while waiting for instance to be ready")
 		case <-time.After(10 * time.Second):
 			continue
 		}
@@ -171,7 +171,8 @@ func (api *API) waitUntilDeletion(ctx context.Context, instanceID string) error 
 	}
 }
 
-func (api *API) CreateInstance(ctx context.Context, params map[string]any) (map[string]any, error) {
+// CreateInstance returns the instance identifier. The instance isn't ready yet, see WaitUntilReady.
+func (api *API) CreateInstance(ctx context.Context, params map[string]any) (string, error) {
 	var (
 		data         map[string]any
 		failed       map[string]any
@@ -189,16 +190,15 @@ func (api *API) CreateInstance(ctx context.Context, params map[string]any) (map[
 		failed:       &failed,
 	})
 	if err != nil {
-		return nil, err
+		return "", err
 	}
 
 	tflog.Debug(sensitiveCtx, "response data", data)
-	if id, ok := data["id"]; ok {
-		data["id"] = strconv.FormatFloat(id.(float64), 'f', 0, 64)
-	} else {
-		return nil, fmt.Errorf("invalid identifier=%v", data["id"])
+	id, ok := data["id"].(float64)
+	if !ok {
+		return "", fmt.Errorf("invalid identifier=%v", data["id"])
 	}
-	return api.waitUntilReady(ctx, data["id"].(string))
+	return strconv.FormatFloat(id, 'f', 0, 64), nil
 }
 
 func (api *API) ReadInstance(ctx context.Context, instanceID string) (map[string]any, error) {

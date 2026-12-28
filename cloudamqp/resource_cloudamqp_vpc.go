@@ -151,12 +151,25 @@ func (r *vpcResource) Create(ctx context.Context, req resource.CreateRequest, re
 		return
 	}
 
+	// Set the state before waiting, or a VPC that fails to become ready in time is lost
 	plan.ID = types.StringValue(fmt.Sprintf("%d", data.ID))
-	plan.VpcName = types.StringValue(data.VpcName)
+	plan.VpcName = types.StringNull()
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
+
+	name, err := r.client.WaitForVpcReady(timeoutCtx, data.ID)
+	if err != nil {
+		resp.Diagnostics.AddError(
+			"Failed to Create VPC Instance",
+			fmt.Sprintf("Could not wait for VPC instance with ID %d: %s", data.ID, err),
+		)
+		return
+	}
+
+	plan.VpcName = types.StringValue(name)
+	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
 }
 
 func (r *vpcResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {

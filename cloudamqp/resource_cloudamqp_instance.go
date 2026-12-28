@@ -245,12 +245,16 @@ func resourceCreate(ctx context.Context, d *schema.ResourceData, meta any) diag.
 		}
 	}
 
-	data, err := api.CreateInstance(ctxTimeout, params)
+	id, err := api.CreateInstance(ctxTimeout, params)
 	if err != nil {
 		return diag.FromErr(err)
 	}
 
-	d.SetId(data["id"].(string))
+	// Set the ID before waiting, or an instance that fails to become ready in time is lost
+	d.SetId(id)
+	if err := api.WaitUntilReady(ctxTimeout, id); err != nil {
+		return diag.Errorf("instance %s was created but waiting for it failed: %s", id, err)
+	}
 	return resourceRead(ctx, d, meta)
 }
 
@@ -289,12 +293,14 @@ func resourceRead(ctx context.Context, d *schema.ResourceData, meta any) diag.Di
 		d.Set("dedicated", false)
 	}
 
-	hostStr := data["hostname_external"].(string)
+	// An instance that isn't ready may lack the hostnames
+	hostStr, _ := data["hostname_external"].(string)
 	if err = d.Set("host", hostStr); err != nil {
 		return diag.Errorf("error setting host for resource %s: %s", d.Id(), err)
 	}
 
-	if err = d.Set("host_internal", data["hostname_internal"].(string)); err != nil {
+	hostInternalStr, _ := data["hostname_internal"].(string)
+	if err = d.Set("host_internal", hostInternalStr); err != nil {
 		return diag.Errorf("error setting host for resource %s: %s", d.Id(), err)
 	}
 

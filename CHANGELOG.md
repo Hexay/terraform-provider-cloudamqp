@@ -30,7 +30,9 @@ BUG FIXES:
 * resource/cloudamqp_plugin and resource/cloudamqp_plugin_community: Removed from state when the instance is deleted outside of Terraform, instead of waiting until the timeout on delete ([#568])
 * resource/cloudamqp_extra_disk_size: Wait up to 3 hours for all nodes to be configured, instead of stopping after 20 minutes ([#592])
 * resource/cloudamqp_extra_disk_size: Removed from state when the instance is deleted outside of Terraform ([#592])
+* resource/cloudamqp_instance and resource/cloudamqp_vpc: Kept in state as tainted when waiting for them to become ready fails, instead of being lost while the next apply creates another one ([#X])
 
+[#X]: https://github.com/cloudamqp/terraform-provider-cloudamqp/pull/X
 [#568]: https://github.com/cloudamqp/terraform-provider-cloudamqp/pull/568
 [#569]: https://github.com/cloudamqp/terraform-provider-cloudamqp/pull/569
 [#592]: https://github.com/cloudamqp/terraform-provider-cloudamqp/pull/592

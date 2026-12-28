@@ -9,6 +9,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-log/tflog"
 )
 
+// CreateVPC returns the VPC without its cloud provider name. It isn't ready yet, see WaitForVpcReady.
 func (api *API) CreateVPC(ctx context.Context, params model.VpcRequest) (model.VpcResponse, error) {
 	var (
 		data   model.VpcResponse
@@ -29,17 +30,24 @@ func (api *API) CreateVPC(ctx context.Context, params model.VpcRequest) (model.V
 		return model.VpcResponse{}, err
 	}
 
-	err = api.pollForVpcReady(ctx, data.ID)
+	if data.ID == 0 {
+		return model.VpcResponse{}, fmt.Errorf("missing VPC identifier in response")
+	}
+	return data, nil
+}
+
+// WaitForVpcReady polls a newly created VPC until it's ready and returns its cloud provider name
+func (api *API) WaitForVpcReady(ctx context.Context, vpcID int64) (string, error) {
+	err := api.pollForVpcReady(ctx, vpcID)
 	if err != nil {
-		return model.VpcResponse{}, fmt.Errorf("failed to poll for VPC readiness: %w", err)
+		return "", fmt.Errorf("failed to poll for VPC readiness: %w", err)
 	}
 
-	name, err := api.readVpcName(ctx, data.ID)
+	name, err := api.readVpcName(ctx, vpcID)
 	if err != nil {
-		return model.VpcResponse{}, fmt.Errorf("failed to read VPC name: %w", err)
+		return "", fmt.Errorf("failed to read VPC name: %w", err)
 	}
-	data.VpcName = name
-	return data, nil
+	return name, nil
 }
 
 func (api *API) ReadVPC(ctx context.Context, vpcID int) (*model.VpcResponse, error) {
